@@ -36,14 +36,31 @@ function ParkModelLinks({ applicationId, onNavigate }: { applicationId: string; 
     enabled: !!applicationId,
     retry: false,
   });
+  const models = useQuery({
+    queryKey: ['models', applicationId],
+    queryFn: () => api.models(applicationId),
+    enabled: !!applicationId,
+    retry: false,
+  });
   const parks = (entities.data ?? []).filter(isActivePark);
-  if (!parks.length) return null;
-  return <nav className="inline-actions" aria-label={lang === 'zh' ? '园区模型入口' : 'Park model entries'}>
+  // Only models the service actually returns for this application are offered an editor entry.
+  const editableModels = (models.data ?? []).filter(model => model.application_id === applicationId);
+  const modelEntry = editableModels[0];
+  if (!parks.length && !modelEntry) return null;
+  const label = modelEntry
+    ? (lang === 'zh' ? '模型入口' : 'Model entries')
+    : (lang === 'zh' ? '园区模型入口' : 'Park model entries');
+  return <nav className="inline-actions" aria-label={label}>
     {parks.map(park => <Link key={park.id} className="arco-btn arco-btn-outline"
       to={`/applications/${encodeURIComponent(applicationId)}/parks/${encodeURIComponent(park.id)}/model`}
       onClick={onNavigate}>
       {lang === 'zh' ? '打开园区模型' : 'Open park model'} · {park.name}
     </Link>)}
+    {modelEntry ? <Link className="arco-btn arco-btn-outline"
+      to={`/applications/${encodeURIComponent(applicationId)}/model-editor?model=${encodeURIComponent(modelEntry.id)}&view=inventory`}
+      onClick={onNavigate}>
+      {lang === 'zh' ? '打开模型数据编辑' : 'Open model data editor'} · {modelEntry.name}
+    </Link> : null}
   </nav>;
 }
 

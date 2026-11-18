@@ -18,6 +18,7 @@ import { OrganizationCalculationPage } from './pages/OrganizationCalculationPage
 import { CalculationInputsPage } from './pages/CalculationInputsPage';
 import { CalculationMethodsPage } from './pages/CalculationMethodsPage';
 import { TemplateConfigPage } from './pages/TemplateConfigPage';
+import { FrozenModelEditorPage } from './pages/FrozenModelEditorPage';
 
 export function App() {
   const [params, setParams] = useSearchParams();
@@ -35,6 +36,7 @@ export function App() {
         <Route path="/modeling/return" element={<ModelingReturnPage />} />
         <Route path="/applications/:applicationId/scenarios" element={<ScenariosPage />} />
         <Route path="/applications/:applicationId/workbench" element={<ProjectWorkspacePage />} />
+        <Route path="/applications/:applicationId/model-editor" element={<FrozenModelEditorPage />} />
         <Route path="/applications/:applicationId/parks/:parkId/model" element={<ParkPtsWorkspacePage />} />
         <Route path="/applications/:applicationId/history" element={<ProjectHistoryPage />} />
         <Route path="/applications/:applicationId/calculation-inputs" element={<CalculationInputsPage />} />

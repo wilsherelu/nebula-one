@@ -13,6 +13,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { lang, t } = useI18n();
   const [collapsed, setCollapsed] = useState(false);
   const focused = /^\/applications\/[^/]+\/parks\/[^/]+\/model\/?$/.test(location.pathname)
+    || /^\/applications\/[^/]+\/model-editor\/?$/.test(location.pathname)
     || (new URLSearchParams(location.search).has('method')
       && (/^\/templates\/[^/]+\/config$/.test(location.pathname)
         || /^\/applications\/[^/]+\/calculation-methods$/.test(location.pathname)));
