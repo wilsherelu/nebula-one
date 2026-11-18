@@ -14,6 +14,7 @@ import { GraphPortRow } from '../../vendor/nebula-lca-graph/GraphPortRow';
 import {
   asFrozenRecord,
   frozenAmount,
+  frozenEndpointPort,
   frozenText,
   readFrozenGraphPositions,
 } from './FrozenModelInventory';
@@ -195,8 +196,8 @@ function buildCanvas(
     const id = frozenText(exchange.id);
     const from = frozenText(exchange.fromNode ?? exchange.from_node);
     const to = frozenText(exchange.toNode ?? exchange.to_node);
-    const sourcePort = frozenText(exchange.sourcePortId ?? exchange.source_port_id);
-    const targetPort = frozenText(exchange.targetPortId ?? exchange.target_port_id);
+    const sourcePort = frozenEndpointPort(exchange, 'source');
+    const targetPort = frozenEndpointPort(exchange, 'target');
     const mode = frozenText(exchange.quantityMode ?? exchange.quantity_mode);
     if (!id || edgeIds.has(id) || !from || !to || !sourcePort || !targetPort
       || !knownPorts.get(from)?.has(sourcePort) || !knownPorts.get(to)?.has(targetPort)) {

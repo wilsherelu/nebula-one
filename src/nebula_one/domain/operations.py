@@ -88,8 +88,22 @@ def _edge_node_id(edge: dict[str, Any], *, side: str) -> str:
 
 def _edge_port_id(edge: dict[str, Any], *, side: str) -> str:
     if side == "source":
-        return _text(edge.get("sourcePortId", edge.get("source_port_id")))
-    return _text(edge.get("targetPortId", edge.get("target_port_id")))
+        explicit = _text(edge.get("sourcePortId") or edge.get("source_port_id"))
+        handle = _text(edge.get("sourceHandle") or edge.get("source_handle"))
+        prefixes = ("out:", "outl:", "outr:")
+    else:
+        explicit = _text(edge.get("targetPortId") or edge.get("target_port_id"))
+        handle = _text(edge.get("targetHandle") or edge.get("target_handle"))
+        prefixes = ("in:", "inl:", "inr:")
+    matching_prefix = next((prefix for prefix in prefixes if handle.startswith(prefix)), "")
+    if handle and ":" in handle and not matching_prefix:
+        _fail("FLOW_EXCHANGE_HANDLE_INVALID", "exchange has a handle with an invalid direction",
+              exchange_id=_text(edge.get("id")), side=side)
+    handle_port = handle[len(matching_prefix):]
+    if explicit and handle_port and explicit != handle_port:
+        _fail("FLOW_EXCHANGE_ENDPOINT_MISMATCH", "exchange port ID disagrees with its handle",
+              exchange_id=_text(edge.get("id")), side=side)
+    return explicit or handle_port
 
 
 def _exchange(graph: dict[str, Any], exchange_id: str) -> dict[str, Any]:

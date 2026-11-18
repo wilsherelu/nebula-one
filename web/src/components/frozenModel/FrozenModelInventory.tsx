@@ -86,45 +86,25 @@ function portName(port: Record<string, unknown>): string {
   return frozenText(port.name ?? port.label ?? port.flowName ?? port.flow_name);
 }
 
-/** Only references the graph itself declares. A flow name is never used to guess a product link. */
-export function readFrozenReferenceOutputIds(
-  node: Record<string, unknown>,
-  outputs: Record<string, unknown>[],
-): Set<string> {
-  const ids = new Set<string>();
-  for (const port of outputs) {
-    const id = frozenText(port.id);
-    if (!id) continue;
-    if (port.reference_product === true || port.is_reference_product === true
-      || port.referenceProduct === true || port.isReferenceProduct === true) {
-      ids.add(id);
-    }
-  }
-  const explicitPortId = frozenText(
-    node.reference_product_port_id
-      ?? node.referenceProductPortId
-      ?? node.reference_product_output_id
-      ?? node.referenceProductOutputId,
-  );
-  if (explicitPortId) {
-    for (const port of outputs) {
-      if (frozenText(port.id) === explicitPortId) ids.add(explicitPortId);
-    }
-  }
-  const declared = node.reference_product ?? node.referenceProduct;
-  if (typeof declared === 'string' && declared.trim()) {
-    const target = declared.trim();
-    // An exact port id is unambiguous even when another output reuses its name.
-    const idMatches = outputs.filter(port => frozenText(port.id) === target);
-    if (idMatches.length === 1) {
-      ids.add(target);
-    } else {
-      const nameMatches = outputs.filter(port => portName(port) === target);
-      // A name shared by two outputs is ambiguous, so it cannot identify a reference port.
-      if (nameMatches.length === 1) ids.add(frozenText(nameMatches[0].id));
-    }
-  }
-  return ids;
+export function frozenEndpointPort(edge: Record<string, unknown>, side: 'source' | 'target'): string {
+  const explicit = side === 'source'
+    ? frozenText(edge.sourcePortId) || frozenText(edge.source_port_id)
+    : frozenText(edge.targetPortId) || frozenText(edge.target_port_id);
+  const handle = side === 'source'
+    ? frozenText(edge.sourceHandle) || frozenText(edge.source_handle)
+    : frozenText(edge.targetHandle) || frozenText(edge.target_handle);
+  const pattern = side === 'source' ? /^out[lr]?:/ : /^in[lr]?:/;
+  if (handle.includes(':') && !pattern.test(handle)) return '';
+  const handlePort = handle.replace(pattern, '');
+  if (explicit && handlePort && explicit !== handlePort) return '';
+  return explicit || handlePort;
+}
+
+function referenceOutputId(outputs: Record<string, unknown>[]): string {
+  // LCA's provider uses the first output flagged as a non-elementary product.
+  // A process name or another co-product cannot stand in for that exchange.
+  const product = outputs.find(port => port.isProduct === true && !isElementary(port, 'outputs'));
+  return frozenText(product?.id);
 }
 
 function readPortArray(
@@ -175,8 +155,8 @@ export function selectFrozenGraph(
     if (!exchange) continue;
     const from = frozenText(exchange.fromNode ?? exchange.from_node);
     const to = frozenText(exchange.toNode ?? exchange.to_node);
-    const sourcePort = frozenText(exchange.sourcePortId ?? exchange.source_port_id);
-    const targetPort = frozenText(exchange.targetPortId ?? exchange.target_port_id);
+    const sourcePort = frozenEndpointPort(exchange, 'source');
+    const targetPort = frozenEndpointPort(exchange, 'target');
     if (from && sourcePort) connections.add(`${from}::${sourcePort}`);
     if (to && targetPort) connections.add(`${to}::${targetPort}`);
   }
@@ -193,7 +173,7 @@ export function selectFrozenGraph(
     nodeIds.add(nodeId);
     const processName = frozenText(node.name ?? node.label) || unnamedProcess;
     const outputs = readPortArray(node, 'outputs').ports;
-    const referenceIds = readFrozenReferenceOutputIds(node, outputs);
+    const referenceId = referenceOutputId(outputs);
 
     for (const group of ['inputs', 'outputs', 'emissions'] as const) {
       const parsed = readPortArray(node, group);
@@ -207,7 +187,7 @@ export function selectFrozenGraph(
         const amount = frozenAmount(port.amount);
         const type = frozenText(port.type ?? port.flow_type ?? port.flowType) || null;
         const connected = connections.has(key);
-        const reference = group === 'outputs' && referenceIds.has(portId);
+        const reference = group === 'outputs' && portId === referenceId;
         const elementary = isElementary(port, group);
         let readOnlyReason: FrozenReadOnlyReason | null = null;
         if (locked) readOnlyReason = 'locked';
@@ -231,7 +211,7 @@ export function selectFrozenGraph(
           editable: readOnlyReason === null,
           readOnlyReason,
         });
-        if (reference && unit) {
+        if (reference && unit && amount !== null && amount > 0) {
           referenceProducts.push({
             value: key,
             nodeId,

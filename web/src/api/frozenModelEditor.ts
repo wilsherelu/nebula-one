@@ -1,5 +1,5 @@
-import { api, requestJson } from './client';
-import type { SolvedSystemSnapshot, SolveAndFreezeRequest, SystemRevision } from './types';
+import { requestJson } from './client';
+import type { SolvedSystemSnapshot, SystemRevision } from './types';
 
 /** One amount change prepared by the inventory view. Identity is the exact process/port pair. */
 export interface FrozenModelAmountEdit {
@@ -109,32 +109,18 @@ export async function applyModelOperationBatch(
   );
 }
 
-/**
- * The provider solve contract accepts `reference_exchange_id`, while the shared frontend demand
- * type only names the flow-UUID selector. The frozen editor deliberately uses an exact graph port
- * reference, so the request is cast at this single boundary instead of widening the shared type.
- */
 export async function solveFrozenRevision(
   applicationId: string,
   revisionId: string,
   payload: FrozenModelSolveRequest,
 ): Promise<SolvedSystemSnapshot> {
-  return api.solveAndFreeze(
-    applicationId,
-    revisionId,
-    payload as unknown as SolveAndFreezeRequest,
+  return requestJson<SolvedSystemSnapshot>(
+    `/api/v1/applications/${encodeURIComponent(applicationId)}/system-revisions/${encodeURIComponent(revisionId)}/solve`,
+    { method: 'POST', body: JSON.stringify(payload) },
   );
 }
 
 export const frozenModelEditorApi = {
-  /** Thin indirection keeps one exact save request shape for every caller. */
-  operationBatch: (modelId: string, payload: FrozenModelOperationBatchRequest) =>
-    frozenModelEditorApi.applyOperationBatch(modelId, payload),
-  applyOperationBatch: (modelId: string, payload: FrozenModelOperationBatchRequest) =>
-    applyModelOperationBatch(modelId, payload),
-  /** Freezing goes through the existing One method so provider receipts stay on one path. */
-  solve: (applicationId: string, revisionId: string, payload: FrozenModelSolveRequest) =>
-    frozenModelEditorApi.freezeAndSolve(applicationId, revisionId, payload),
-  freezeAndSolve: (applicationId: string, revisionId: string, payload: FrozenModelSolveRequest) =>
-    solveFrozenRevision(applicationId, revisionId, payload),
+  operationBatch: applyModelOperationBatch,
+  solve: solveFrozenRevision,
 };
