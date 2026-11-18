@@ -57,7 +57,7 @@ function ParkModelLinks({ applicationId, onNavigate }: { applicationId: string; 
       {lang === 'zh' ? '打开园区模型' : 'Open park model'} · {park.name}
     </Link>)}
     {modelEntry ? <Link className="arco-btn arco-btn-outline"
-      to={`/applications/${encodeURIComponent(applicationId)}/model-editor?model=${encodeURIComponent(modelEntry.id)}&view=inventory`}
+      to={`/applications/${encodeURIComponent(applicationId)}/model-editor?model=${encodeURIComponent(modelEntry.id)}`}
       onClick={onNavigate}>
       {lang === 'zh' ? '打开模型数据编辑' : 'Open model data editor'} · {modelEntry.name}
     </Link> : null}

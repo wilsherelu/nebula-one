@@ -5,6 +5,11 @@
   align-content: start;
 }
 
+.frozen-editor-page > .page-header {
+  min-height: 44px;
+  margin-bottom: 0;
+}
+
 .frozen-editor__back {
   flex: none;
   min-height: var(--no-control-height);
@@ -340,7 +345,7 @@
 .frozen-canvas {
   position: relative;
   width: 100%;
-  height: clamp(420px, calc(100dvh - 320px), 760px);
+  height: clamp(350px, calc(100dvh - 380px), 760px);
   min-height: 0;
   background: var(--no-color-surface);
   border: 1px solid var(--no-color-border);
@@ -499,7 +504,11 @@
 
 @media (max-width: 1024px) {
   .frozen-editor__selectors {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .frozen-editor__source {
+    grid-column: 1 / -1;
   }
 }
 
@@ -515,6 +524,10 @@
   .frozen-canvas-panel,
   .frozen-versions {
     padding: var(--no-space-3);
+  }
+
+  .frozen-editor__selectors {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .frozen-inventory__toolbar {

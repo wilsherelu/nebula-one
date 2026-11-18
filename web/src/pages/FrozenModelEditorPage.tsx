@@ -28,15 +28,15 @@ import '../styles/frozenModelEditor.css';
 type EditorView = 'canvas' | 'inventory' | 'versions';
 
 const VIEW_LABELS: Record<EditorView, [string, string]> = {
-  inventory: ['库存', 'Inventory'],
   canvas: ['画布', 'Canvas'],
+  inventory: ['清单', 'Inventory'],
   versions: ['版本', 'Versions'],
 };
 
 const tr = (lang: Lang, zh: string, en: string) => lang === 'zh' ? zh : en;
 
 function readView(value: string | null): EditorView {
-  return value === 'canvas' || value === 'versions' ? value : 'inventory';
+  return value === 'inventory' || value === 'versions' ? value : 'canvas';
 }
 
 function revisionKindLabel(kind: string, lang: Lang): string {
@@ -762,8 +762,7 @@ export function FrozenModelEditorPage() {
       <div className="frozen-canvas-panel__head">
         <h2>{tr(lang, '工艺画布', 'Process canvas')}</h2>
         <p className="helper-text">{tr(lang,
-          '画布为只读工艺拓扑。可平移、缩放并点选过程以对应库存行；数量修改在库存视图中派生。',
-          'The canvas is a read-only topology. Pan, zoom and click a process to match its inventory rows; amount changes are derived in the inventory view.')}</p>
+          '选择一个过程可定位其清单行。', 'Select a process to locate its inventory rows.')}</p>
       </div>
       <FrozenModelCanvas graph={graph} selectedNodeId={selectedNodeId} draftValues={draftValues}
         onSelectNode={setSelectedNodeId} onClearSelection={() => setSelectedNodeId(null)} />
