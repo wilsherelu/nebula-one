@@ -14,6 +14,7 @@ from .container import build_container
 from .errors import DomainError
 from .runtime_api import router as runtime_router
 from .modeling_api import router as modeling_router
+from .park_pts_api import router as park_pts_router
 from .web_assets import SpaStaticFiles, usable_web_root
 
 logger = logging.getLogger(__name__)
@@ -69,6 +70,7 @@ def create_app(
     application.include_router(router)
     application.include_router(runtime_router)
     application.include_router(modeling_router)
+    application.include_router(park_pts_router)
     web_root = usable_web_root(active_settings.web_root)
     if web_root is not None:
         application.mount(

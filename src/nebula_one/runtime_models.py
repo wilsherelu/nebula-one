@@ -504,6 +504,45 @@ class TagGroupingResult(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
 
 
+class ParkPtsRevision(Base):
+    """One immutable, application-scoped park PTS revision.
+
+    Identity and lifecycle live here; the saved content is the exact JSON the
+    operator submitted, digested with ``canonical_json_sha256``. A revision is
+    never rewritten after it is stored: freeze only adds ``result`` and
+    ``frozen_at`` once, guarded by its draft status.
+    """
+
+    __tablename__ = "park_pts_revisions"
+    __table_args__ = (
+        UniqueConstraint("park_id", "number", name="uq_park_pts_revision_number"),
+        UniqueConstraint("park_id", "request_id", name="uq_park_pts_revision_request"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    application_id: Mapped[str] = mapped_column(
+        ForeignKey("applications.id"), nullable=False, index=True
+    )
+    park_id: Mapped[str] = mapped_column(
+        ForeignKey("entities.id"), nullable=False, index=True
+    )
+    parent_id: Mapped[str | None] = mapped_column(
+        ForeignKey("park_pts_revisions.id"), nullable=True, index=True
+    )
+    request_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="draft")
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    content: Mapped[dict] = mapped_column(JSON, nullable=False)
+    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    frozen_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
 class CalculationMethod(Base):
     """A user-defined calculation method bound to one exact Nebula LCA model revision.
 
