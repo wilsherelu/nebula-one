@@ -637,6 +637,26 @@ class NebulaLCAClient:
         validate_native_climate_answer(request_payload, payload, path=path)
         return ProviderResponse(payload=payload, etag=response.headers.get("etag"))
 
+    def solve_park_activity(self, compiled: dict[str, Any]) -> ProviderResponse:
+        """Solve one compiled park basis without sending the frozen company inventory.
+
+        The compiler's foreign-key source IDs, elementary rows and supplier links stay in
+        One: only the technology matrix, the final demand and the canonical basis digest
+        cross to the provider, so the request cannot be rerouted through a legacy solve
+        or widened into another company's coefficients.
+        """
+        path = "/api/provider/v1/park-inventory/solve"
+        request_payload = {
+            "schema_version": "park-activity-solve-request/v1",
+            "basis_sha256": compiled["basis_sha256"],
+            "activity_ids": compiled["activity_ids"],
+            "G": compiled["G"],
+            "d": compiled["d"],
+        }
+        response = self._request("POST", path, json=request_payload)
+        payload = self._json_object(response, path=path)
+        return ProviderResponse(payload=payload, etag=response.headers.get("etag"))
+
     def convert_unit(self, *, from_unit: str, to_unit: str, unit_group: str | None) -> ProviderResponse:
         path = "/api/units/convert"
         response = self._request("POST", path, json={"value": 1.0, "from_unit": from_unit,
