@@ -2,6 +2,7 @@ import { Route, Routes, useSearchParams } from 'react-router-dom';
 import { HomePage } from './pages/HomePage';
 import { ProjectCreateDialog, ProjectTemplatesPage } from './pages/ProjectTemplatesPage';
 import { ProjectWorkspacePage } from './pages/ProjectWorkspacePage';
+import { ParkPtsWorkspacePage } from './pages/ParkPtsWorkspacePage';
 import { AppShell } from './layout/AppShell';
 import { ApplicationsPage } from './pages/ApplicationsPage';
 import { ComparisonResultsPage } from './pages/ComparisonResultsPage';
@@ -34,6 +35,7 @@ export function App() {
         <Route path="/modeling/return" element={<ModelingReturnPage />} />
         <Route path="/applications/:applicationId/scenarios" element={<ScenariosPage />} />
         <Route path="/applications/:applicationId/workbench" element={<ProjectWorkspacePage />} />
+        <Route path="/applications/:applicationId/parks/:parkId/model" element={<ParkPtsWorkspacePage />} />
         <Route path="/applications/:applicationId/history" element={<ProjectHistoryPage />} />
         <Route path="/applications/:applicationId/calculation-inputs" element={<CalculationInputsPage />} />
         <Route path="/applications/:applicationId/calculation-methods" element={<CalculationMethodsPage />} />

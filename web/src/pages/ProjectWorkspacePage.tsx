@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
+import { isActivePark, parkPtsApi } from '../api/parkPts';
 import type { CalculationMethodDetail, CalculationMethodRef, CalculationMethodValidation, SolvedSystemSnapshot } from '../api/types';
 import { clearProjectDraft } from '../components/projectDraft';
 import { useI18n } from '../i18n';
@@ -33,6 +34,15 @@ function ProjectWorkspace({ applicationId, name, purposeBound, returnedBound, me
   const client = useQueryClient();
   const { t, lang } = useI18n();
   const models = useQuery({ queryKey: ['models', applicationId], queryFn: () => api.models(applicationId) });
+  // Park links are an optional entry point: a lookup failure simply omits them and never blocks
+  // the existing workbench.
+  const parkEntities = useQuery({
+    queryKey: ['application-entities', applicationId],
+    queryFn: () => parkPtsApi.entities(applicationId),
+    enabled: !!applicationId,
+    retry: false,
+  });
+  const activeParks = (parkEntities.data ?? []).filter(isActivePark);
   const model = params.get('model') ?? models.data?.[0]?.id ?? '';
   const revisions = useQuery({ queryKey: ['revisions', model], queryFn: () => api.revisions(model), enabled: !!model && !!models.data?.some(m => m.id === model) });
   // An absent selection opens the last saved data version; an explicit invalid one is refused.
@@ -182,6 +192,14 @@ function ProjectWorkspace({ applicationId, name, purposeBound, returnedBound, me
   return <main className="app-page project-workspace-page">
     <div className="project-workspace-header">
     <PageHeader title={name} description="" />
+    {activeParks.length ? <nav className="inline-actions" aria-label={lang === 'zh' ? '园区模型入口' : 'Park model entries'}>
+      {activeParks.map(park => (
+        <Link key={park.id} className="arco-btn arco-btn-text" to={`/applications/${applicationId}/parks/${encodeURIComponent(park.id)}/model`}>
+          {park.name}
+          <span className="helper-text" style={{ marginLeft: 'var(--no-space-1)' }}>{lang === 'zh' ? '打开园区模型' : 'Open park model'}</span>
+        </Link>
+      ))}
+    </nav> : null}
     {historical ? <ReturnToProject applicationId={applicationId} /> : workspace.data && !badSelection ? <div className="project-header-actions">
       <Link className="arco-btn arco-btn-text project-history-button" to={`/applications/${applicationId}/history`}
         onClick={event => { if (saving || solve.isPending) event.preventDefault(); else if (draftDirty) { event.preventDefault(); setPendingLeave(event.currentTarget.getAttribute('href')); } }}>{t('workspace.history')}</Link>
