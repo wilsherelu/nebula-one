@@ -1,0 +1,10 @@
+{
+  "upstream": "https://github.com/wilsherelu/nebula-lca",
+  "commit": "3a60862cb11df5e729d781bb9fe65d294976f192",
+  "path": "nebula-lca-web/src/components/SharedGraph",
+  "files": {
+    "EditableGraphSurface.tsx": "efea45a4f2776561b2b1a2af66e0959f82a68c9b17d773c8176abaabb7931000",
+    "ExchangeEdgeView.tsx": "ce192553071b19c1606989dc02d3b4a703c37fef2cc802cf101852c5e2f8a4aa",
+    "GraphPortRow.tsx": "327f13e2401f3d04f70791762ee1d3f125907017a28e4dacde21354049498e26"
+  }
+}
