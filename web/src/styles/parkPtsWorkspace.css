@@ -168,7 +168,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
   gap: var(--no-space-4);
-  align-items: start;
+  height: clamp(420px, calc(100dvh - 280px), 780px);
+  align-items: stretch;
   min-width: 0;
 }
 
@@ -179,8 +180,8 @@
 .park-pts-canvas {
   position: relative;
   width: 100%;
-  height: clamp(520px, 66vh, 780px);
-  min-height: 520px;
+  height: 100%;
+  min-height: 0;
   background: var(--no-color-surface);
   border: 1px solid var(--no-color-border);
   border-radius: var(--no-radius-panel);
@@ -251,6 +252,10 @@
   display: grid;
   gap: var(--no-space-3);
   min-width: 0;
+  min-height: 0;
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 .park-pts-panel,
@@ -629,17 +634,7 @@
 
 @media (max-width: 1100px) {
   .park-pts-canvas-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .park-pts-canvas {
-    height: clamp(420px, 56vh, 620px);
-    min-height: 420px;
-  }
-
-  .park-pts-side {
-    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-    align-items: start;
+    grid-template-columns: minmax(0, 1fr) minmax(270px, 34%);
   }
 }
 

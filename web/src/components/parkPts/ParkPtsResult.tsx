@@ -84,18 +84,29 @@ export function ParkPtsInventoryView({ detail }: { detail: ParkPtsRevisionDetail
     <section className="park-pts-result__section" aria-label={lang === 'zh' ? '外部投入' : 'External inputs'}>
       <h3>{lang === 'zh' ? '外部投入' : 'External inputs'}</h3>
       {inventory.external_inputs.length ? <div className="park-pts-result__rows">
-        {inventory.external_inputs.map((row, index) => <div key={`${row.activity_id}-${row.port_id}-${index}`} className="park-pts-result__row">
-          <span>{lang === 'zh' ? '外部投入' : 'External input'} · {activityLabel(content, row.activity_id, '')}</span>
-          <strong>{formatNumber(row.amount)} {row.unit}</strong>
-          <details><summary>{lang === 'zh' ? '标识' : 'Identity'}</summary>
-            <pre>{JSON.stringify({
-              activity_id: row.activity_id,
-              port_id: row.port_id,
-              flow_id: row.flow_id,
-              unit: row.unit,
-            }, null, 2)}</pre>
-          </details>
-        </div>)}
+        {inventory.external_inputs.map(row => {
+          const consumer = resolveParkPtsBinding(content, row.activity_id);
+          const portIndex = consumer?.product.inputs.findIndex(port => port.port_id === row.port_id) ?? -1;
+          const matchingLabels = new Set(content.documents.flatMap(document =>
+            document.products.filter(product => product.product.flow_id === row.flow_id
+              && product.product.unit === row.unit).map(product => product.label)));
+          const inputLabel = matchingLabels.size === 1 ? [...matchingLabels][0]
+            : portIndex >= 0 ? (lang === 'zh' ? `投入 ${portIndex + 1}` : `Input ${portIndex + 1}`)
+            : (lang === 'zh' ? '外部投入' : 'External input');
+          return <div key={`${row.activity_id}-${row.port_id}`} className="park-pts-result__row">
+            <span>{inputLabel}</span>
+            <strong>{formatNumber(row.amount)} {row.unit}</strong>
+            {consumer ? <small>{lang === 'zh' ? '供给' : 'Supplied to'} {consumer.product.label}</small> : null}
+            <details><summary>{lang === 'zh' ? '标识' : 'Identity'}</summary>
+              <pre>{JSON.stringify({
+                activity_id: row.activity_id,
+                port_id: row.port_id,
+                flow_id: row.flow_id,
+                unit: row.unit,
+              }, null, 2)}</pre>
+            </details>
+          </div>;
+        })}
       </div> : <p className="helper-text">{lang === 'zh' ? '没有未覆盖的外部投入。' : 'No uncovered external inputs.'}</p>}
     </section>
 

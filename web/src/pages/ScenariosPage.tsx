@@ -40,7 +40,7 @@ function packageLciaMethod(item: MethodPackage): string | undefined {
   return typeof method === 'string' && method.trim() ? method.trim() : undefined;
 }
 
-export function ScenariosPage() {
+export function ScenariosPage({ parkNavigation }: { parkNavigation?: import('react').ReactNode } = {}) {
   const { applicationId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -186,6 +186,7 @@ export function ScenariosPage() {
         description="配置本次核算，或查看已完成的分析结果。"
         action={<Button icon={<IconArrowLeft />} onClick={() => navigate('/applications')}>返回应用</Button>}
       />
+      {parkNavigation}
       {loading ? <section className="section-panel"><LoadingState rows={7} /></section> : null}
       {error ? <ErrorState error={error} onRetry={() => { application.refetch(); models.refetch(); scenarios.refetch(); comparisons.refetch(); casepacks.refetch(); }} /> : null}
       {!loading && !error ? (

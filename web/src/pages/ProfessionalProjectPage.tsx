@@ -8,7 +8,7 @@ import type { Application } from '../api/types';
 import { PageHeader } from '../components/ui/PageHeader';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/States';
 
-export function ProfessionalProjectPage({application}: {application: Application}) {
+export function ProfessionalProjectPage({application, parkNavigation}: {application: Application; parkNavigation?: import('react').ReactNode}) {
   const [params] = useSearchParams();
   const navigate = useNavigate(), client = useQueryClient();
   const models = useQuery({queryKey: ['models', application.id], queryFn: () => api.models(application.id)});
@@ -26,6 +26,7 @@ export function ProfessionalProjectPage({application}: {application: Application
   const solve = useMutation({mutationFn: () => api.solveAndFreeze(application.id, revision!.id, buildSolvePayload({demand: [{reference_flow_uuid: unit.flow_uuid as string, unit: unit.unit as string, amount: amount!}], idempotencyKey: `modeling-${revision!.id}-${amount}`})), onSuccess: result => {client.invalidateQueries({queryKey: ['solved-snapshots', application.id]}); navigate(`/applications/${application.id}/results?snapshot=${result.id}&view=mfa`);}});
   const error = models.error || revisions.error;
   return <main className="app-page modeling-page"><PageHeader title={application.name} description="使用已保存的工艺模型进行分析。" action={<Link to="/applications">我的项目</Link>} />
+    {parkNavigation}
     {models.isLoading || revisions.isLoading ? <LoadingState /> : error ? <ErrorState error={error} /> : !model || !revision || !matchesSource ? <Alert type="error" content="所选模型或数据版本不属于本项目，请返回项目列表重新进入。" /> : <section className="section-panel modeling-start">
       <div className="section-heading"><h2>模型与核算规模</h2><Link to={`/modeling?application=${application.id}&model=${model.id}&revision=${revision.id}&launch=1`} target="_blank" rel="noopener noreferrer">另建工艺模型</Link></div>
       <p>{model.name} · Nebula LCA 版本 {model.upstream_version}</p>

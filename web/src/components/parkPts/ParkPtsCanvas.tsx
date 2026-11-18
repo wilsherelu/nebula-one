@@ -227,7 +227,7 @@ export function ParkPtsCanvas({
         nodesDraggable={!readOnly}
         nodesConnectable={!readOnly}
         fitView
-        fitViewOptions={{ padding: 0.24 }}
+        fitViewOptions={{ padding: 0.24, maxZoom: 1 }}
         onNodesChange={onNodesChange}
         onNodeClick={(_event, node) => onSelectActivity(node.id)}
         onEdgeClick={(_event, edge) => {
