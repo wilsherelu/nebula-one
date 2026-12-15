@@ -425,8 +425,24 @@ def _update_port(
             "flow port identity and direction cannot be changed in place",
             fields=blocked,
         )
-    port, _, _ = _port(graph, process_id, port_id)
+    port, group, _ = _port(graph, process_id, port_id)
     port.update(copy.deepcopy(changes))
+    if group == "inputs" and "amount" in changes:
+        suppliers = [edge for edge in _exchanges(graph) if (
+            _edge_node_id(edge, side="target"), _edge_port_id(edge, side="target"),
+        ) == (process_id, port_id)]
+        if len(suppliers) == 1:
+            (edge,) = suppliers
+            consumer_unit = _text(edge.get("consumerUnit") or edge.get("consumer_unit") or edge.get("unit"))
+            if not consumer_unit or consumer_unit == _text(port.get("unit")):
+                amount = _amount(port["amount"], label="flow port amount")
+                edge["amount"] = amount
+                amount_keys = ["consumerAmount", "consumer_amount"]
+                if _text(edge.get("quantityMode") or edge.get("quantity_mode")) != "dual":
+                    amount_keys.extend(("providerAmount", "provider_amount"))
+                for key in amount_keys:
+                    if key in edge and edge[key] is not None:
+                        edge[key] = amount
     return graph, context, "flow", f"{process_id}/{port_id}"
 
 

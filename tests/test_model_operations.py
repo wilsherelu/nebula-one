@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 
 def _create_model(client) -> tuple[dict, dict]:
     application_response = client.post(
@@ -179,6 +181,24 @@ def test_invalid_flow_identity_is_rejected_without_revision(client):
     assert invalid.json()["error"]["code"] == "FLOW_EXCHANGE_IDENTITY_MISMATCH"
     revisions = client.get(f"/api/v1/system-models/{model['id']}/revisions").json()
     assert [item["revision_number"] for item in revisions] == [1]
+
+
+@pytest.mark.parametrize(("mode", "provider_amount"), [("single", 4.0), ("dual", 8.0)])
+def test_input_amount_update_keeps_single_supplier_exchange_in_sync(client, model_graph, mode, provider_amount):
+    model_graph["exchanges"][0]["quantityMode"] = mode
+    _, model = _create_model(client)
+    base_id = model["upstream_receipt"]["base_revision_id"]
+    response = _apply(client, model["id"], base_id, "flow.update_port", {
+        "process_id": "product", "port_id": "material-in", "changes": {"amount": 4.0},
+    })
+    assert response.status_code == 201, response.text
+    child = response.json()["revision"]["graph_snapshot"]
+    assert child["nodes"][1]["inputs"][0]["amount"] == 4.0
+    assert child["nodes"][0]["outputs"][0]["amount"] == 8.0
+    (child_edge,) = child["exchanges"]
+    assert (child_edge["amount"], child_edge["providerAmount"], child_edge["consumerAmount"]) == (4.0, provider_amount, 4.0)
+    base = client.get(f"/api/v1/system-revisions/{base_id}").json()["graph_snapshot"]
+    assert base["exchanges"][0]["amount"] == 8.0
 
 
 def test_exact_electricity_input_is_added_only_to_child_revision(client):
