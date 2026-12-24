@@ -164,7 +164,12 @@ def main():
         destination.resolve().relative_to(target.resolve())
         if destination.exists():
             shutil.rmtree(destination)
-        shutil.copytree(source, destination, ignore=shutil.ignore_patterns('china-grid-co2-2023.v1.json'))
+        excluded = ['china-grid-co2-2023.v1.json', '__pycache__', '*.pyc']
+        if destination == target / 'backends/nebula-lca-api':
+            # One supplies its own selected flow snapshots and unit catalogue.
+            excluded.extend(['ILCD_Unit_Groups.xlsx', 'elementary_flows_sample.csv',
+                             'intermediate_flows_sample.csv', 'tiangong_processes.zip'])
+        shutil.copytree(source, destination, ignore=shutil.ignore_patterns(*excluded))
     (target / 'config').mkdir(parents=True, exist_ok=True)
     from open_flow_snapshot import compose_flow_snapshots, compose_elementary_catalog
     flows = compose_flow_snapshots([
