@@ -73,3 +73,19 @@ def test_ecoinvent_official_runtime_digests_are_registered():
         'da5f6caf96d07173b76fb2131c1e0fea64fe789d11a8c3883373f76ae7cac256',
     ):
         assert digest in FORBIDDEN_CHARACTERIZATION_SHA256
+
+def test_shared_digest_requires_complete_attributed_set(tmp_path, monkeypatch):
+    from desktop.build_payload import JRC_EF31_FILES
+
+    root = _clean_payload(tmp_path)
+    data = root / INTERNAL / 'data/ef31-characterization'
+    for name in JRC_EF31_FILES:
+        file = data / name
+        if not file.exists():
+            file.write_bytes(b'test fixture')
+        monkeypatch.setitem(JRC_EF31_FILES, name, hashlib.sha256(file.read_bytes()).hexdigest())
+    monkeypatch.setitem(FORBIDDEN_CHARACTERIZATION_SHA256, JRC_EF31_FILES['flow_index.csv'], 'shared')
+    validate_no_commercial_characterization(root)
+    (data / 'NOTICE.txt').unlink()
+    with pytest.raises(ValueError, match='asset mismatch'):
+        validate_no_commercial_characterization(root)

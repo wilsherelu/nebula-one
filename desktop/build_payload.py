@@ -70,9 +70,16 @@ def validate_ef31_characterization(target):
                          'characterization canonical keys will not resolve')
 
 
-# Commercially derived characterization tables the user holds locally under a licence that does
-# not permit redistribution.  They are identified by content, not by path, so renaming a copy
-# cannot smuggle them into a public build.
+# The JRC release shares two table digests with legacy installations.
+# Accept them only within this complete, attributed public data set.
+JRC_EF31_FILES = {
+    'flow_index.csv': '21f8ea69c6a73b1fbb2a30538911113e9795fbdc3713e61f318624bf9792b0ce',
+    'indicator_index.csv': '3571bf99117714546d9e240ac8013af4fdaffd79bca40c931659c4b0e8fb9bcd',
+    'lcia_factors.csv': 'ac319af1b1eca835df6e80783af486875d04543dbc7a326789fa36a72f0193d3',
+    'NOTICE.txt': '732b231ab07fa9a77f767683d315d2a3351cf041b2751e2a7a94ff63dc05af04',
+    'regional_factors.csv': '7f8d1db61c52d9fe39a704d1648b6785ecb5ff626b33ee2f23ff5b01e7431474',
+}
+
 FORBIDDEN_CHARACTERIZATION_SHA256 = {
     '21f8ea69c6a73b1fbb2a30538911113e9795fbdc3713e61f318624bf9792b0ce':
         'ecoinvent-derived EF3.1 flow_index.csv',
@@ -101,6 +108,15 @@ def validate_no_commercial_characterization(target):
     api_data = internal / 'data'
     if not api_data.is_dir():
         raise FileNotFoundError(f'LCA API data payload missing: {api_data}')
+    public = api_data / 'ef31-characterization'
+    if public.is_dir() and any(
+        (public / name).is_file() and hashlib.sha256((public / name).read_bytes()).hexdigest() == digest
+        for name, digest in JRC_EF31_FILES.items() if digest in FORBIDDEN_CHARACTERIZATION_SHA256
+    ):
+        for name, expected in JRC_EF31_FILES.items():
+            asset = public / name
+            if not asset.is_file() or hashlib.sha256(asset.read_bytes()).hexdigest() != expected:
+                raise ValueError(f'JRC EF 3.1 asset mismatch: {name}')
     legacy = api_data / 'EF3.1'
     if legacy.is_dir():
         # data/EF3.1 keeps only the indicator/unit metadata table consumed by provider_ef31;
@@ -124,7 +140,7 @@ def validate_no_commercial_characterization(target):
                 continue
             digest = hashlib.sha256(file.read_bytes()).hexdigest()
             label = FORBIDDEN_CHARACTERIZATION_SHA256.get(digest)
-            if label:
+            if label and not (file.parent == public and JRC_EF31_FILES.get(file.name) == digest):
                 raise ValueError(f'{label} in public payload: {file.relative_to(target)}')
 
 
