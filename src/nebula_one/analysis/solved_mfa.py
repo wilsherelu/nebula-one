@@ -138,6 +138,191 @@ def _background_process_receipts(
     return [item for item in receipts if isinstance(item, dict)]
 
 
+def _split_reference_output(snapshot: dict, source: dict, target: dict, edges: list, tolerance: float) -> dict | None:
+    from math import isfinite
+
+    def positive_finite(x):
+        if isinstance(x, bool) or not isinstance(x, (int, float)):
+            return False
+        try:
+            return isfinite(x) and x > 0
+        except (OverflowError, TypeError, ValueError):
+            return False
+
+    if not isinstance(snapshot, dict) or not isinstance(source, dict) or not isinstance(target, dict) or not isinstance(edges, list):
+        return None
+    if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)):
+        return None
+    try:
+        if not isfinite(tolerance) or tolerance < 0:
+            return None
+    except (OverflowError, TypeError, ValueError):
+        return None
+
+    sid = source.get("exchange_id")
+    tid = target.get("exchange_id")
+    flow = source.get("flow_uuid")
+    if not isinstance(sid, str) or not sid or not isinstance(tid, str) or not tid or sid == tid:
+        return None
+    if not isinstance(flow, str) or not flow or target.get("flow_uuid") != flow:
+        return None
+    if (source.get("exchange_type"), source.get("direction")) != ("technosphere", "output"):
+        return None
+    if (target.get("exchange_type"), target.get("direction")) != ("technosphere", "input"):
+        return None
+
+    source_amount = source.get("amount")
+    target_amount = target.get("amount")
+    if not positive_finite(source_amount) or not positive_finite(target_amount):
+        return None
+
+    source_unit = source.get("unit")
+    target_unit = target.get("unit")
+    if not (isinstance(source_unit, str) and source_unit and isinstance(target_unit, str) and source_unit == target_unit):
+        return None
+
+    receipt = snapshot.get("provider_receipt")
+    basis = receipt.get("calculation_basis") if isinstance(receipt, dict) else None
+    demand = basis.get("demand") if isinstance(basis, dict) else None
+    if not isinstance(demand, list) or len(demand) != 1 or not isinstance(demand[0], dict):
+        return None
+    record = demand[0]
+    demand_amount = record.get("amount")
+    demand_unit = record.get("unit")
+    if record.get("reference_flow_uuid") != flow:
+        return None
+    if not (isinstance(demand_unit, str) and demand_unit and demand_unit == source_unit):
+        return None
+    if not positive_finite(demand_amount):
+        return None
+
+    matched = 0
+    for edge in edges:
+        if not isinstance(edge, tuple) or len(edge) != 2:
+            return None
+        if sid in edge or tid in edge:
+            if edge != (sid, tid):
+                return None
+            matched += 1
+    if matched != 1:
+        return None
+
+    scaled = snapshot.get("scaled_technosphere_exchanges")
+    if not isinstance(scaled, list):
+        return None
+    outputs = []
+    for row in scaled:
+        if not isinstance(row, dict):
+            return None
+        if row.get("flow_uuid") == flow:
+            direction = row.get("direction")
+            if direction not in ("input", "output"):
+                return None
+            if direction == "output":
+                outputs.append(row)
+    if len(outputs) != 1 or outputs[0].get("exchange_id") != sid:
+        return None
+
+    boundary = snapshot.get("boundary_flows")
+    if not isinstance(boundary, list):
+        return None
+    for row in boundary:
+        if not isinstance(row, dict):
+            return None
+        if row.get("flow_uuid") == flow:
+            direction = row.get("direction")
+            if direction not in ("input", "output"):
+                return None
+            if direction == "output":
+                return None
+
+    delta = source_amount - target_amount
+    if delta <= 0 or abs(delta - demand_amount) > min(tolerance, 1e-9):
+        return None
+
+    result = source.copy()
+    result["amount"] = demand_amount
+    result["exchange_id"] = sid + "::demand"
+    result["boundary_role"] = "boundary"
+    return result
+
+
+def _product_share(graph, source, boundary):
+    src = source['exchange_id']
+    found = next(((n, p) for n in graph.get('nodes', []) for p in n.get('outputs', []) if p.get('isProduct') and src == f"{n.get('id')}::{p.get('id')}"), None)
+    if found is None: return None
+    node, src_port = found
+    products = [p for p in node.get('outputs', []) if p.get('isProduct')]
+    if len(products) < 2: return None
+    keys = ('process_id', 'unit', 'unit_group')
+    ref = tuple(next((o.get(k) for o in (node, source, src_port) if o.get(k) is not None), None) for k in keys)
+    items = []
+    for p in products:
+        eid = f"{node.get('id')}::{p.get('id')}"
+        if eid == src: items.append((p, source)); continue
+        hits = [b for b in boundary if b.get('exchange_id') == eid]
+        if len(hits) != 1: return None
+        b = hits[0]
+        meta = tuple(b.get(k) for k in keys)
+        ref = tuple(r if r is not None else m for r, m in zip(ref, meta))
+        if meta != ref: return None
+        marks = [str(b[k]).lower() for k in ('type', 'direction', 'kind', 'role', 'side', 'exchange_type', 'io') if b.get(k) is not None]
+        if (marks and 'output' not in marks) or any(b.get(k) is False for k in ('is_output', 'isOutput', 'output')): return None
+        items.append((p, b))
+    val = lambda p, r, k: r[k] if r.get(k) is not None else p.get(k)
+    fs = [val(p, r, 'allocationFactor') for p, r in items]
+    if all(f is not None and f > 0 for f in fs) and abs(sum(fs) - 1) <= 1e-9: return val(src_port, source, 'allocationFactor')
+    if all(f is None for f in fs) and any(isinstance(o.get('allocationBasis'), dict) and o['allocationBasis'].get('method') == 'quantity' for o in [graph, node, source] + [x for pair in items for x in pair]):
+        amts = [val(p, r, 'amount') for p, r in items]
+        if all(a is not None for a in amts) and sum(amts): return val(src_port, source, 'amount') / sum(amts)
+    return None
+
+
+def _physical_cycle(snapshot, graph, edges, internal, boundary):
+    try:
+        import math
+        def need(ok):
+            if not ok:
+                raise ValueError
+        num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+        irs = list(internal.values()) if isinstance(internal, dict) else list(internal)
+        brs = list(boundary.values()) if isinstance(boundary, dict) else list(boundary)
+        rows = {r.get('exchange_id', k): r for k, r in internal.items()} if isinstance(internal, dict) else {r['exchange_id']: r for r in irs}
+        pairs = [tuple(p) for p in edges]
+        ids = [i for p in pairs for i in p]
+        need(len(irs) == 4 and len(rows) == 4 and len(pairs) == 2 and all(len(p) == 2 for p in pairs))
+        need(len(ids) == 4 and len(set(ids)) == 4 and set(ids) == set(rows))
+        basis = snapshot['provider_receipt']['calculation_basis']['demand']
+        if isinstance(basis, (list, tuple)):
+            need(len(basis) == 1); basis = basis[0]
+        need(isinstance(basis, dict))
+        f, u, dm = basis['reference_flow_uuid'], basis['unit'], basis['amount']
+        hits = [p for p in pairs if rows[p[0]]['flow_uuid'] == f and rows[p[0]]['unit'] == u]
+        need(len(hits) == 1)
+        (A, B), (C, D) = hits[0], pairs[0] if pairs[0] != hits[0] else pairs[1]
+        ra, rb, rc, rd = rows[A], rows[B], rows[C], rows[D]
+        need(ra['process_id'] == rd['process_id'] and rb['process_id'] == rc['process_id'] and ra['process_id'] != rc['process_id'])
+        for s, t in ((A, B), (C, D)):
+            rs, rt = rows[s], rows[t]
+            need(rs.get("unit_group") and rs["unit_group"] == rt.get("unit_group"))
+            need(rs['flow_uuid'] == rt['flow_uuid'] and rs['unit'] == rt['unit'] and rs['direction'] == 'output' and rt['direction'] == 'input')
+        aA, aB, aC, aD = (r['amount'] for r in (ra, rb, rc, rd))
+        need(all(num(v) and v > 0 for v in (aA, aB, aC, aD)) and num(dm) and dm > 0)
+        need(math.isclose(aA, aB + dm, rel_tol=1e-11, abs_tol=1e-12))
+        a = _product_share(graph, rc, boundary)
+        need(num(a) and 0 < a < 1 and math.isclose(aC, a * aD, rel_tol=1e-11, abs_tol=1e-12))
+        r = aD / aC
+        need(aA - aB * r > 1e-12 * aA)
+        need(not any(row.get("flow_uuid") == f and row.get("direction") == "output" for row in brs))
+        x = dm / (aA - aB * r)
+        need(num(x) and x > 0 and num(r * x))
+        coeffs = {ra['process_id']: x, rc['process_id']: r * x}
+        scale = lambda row: {**row, 'amount': row['amount'] * coeffs[row['process_id']]}
+        return [scale(r) for r in irs], [scale(r) for r in brs], coeffs
+    except (KeyError, TypeError, ValueError, ArithmeticError, AttributeError, IndexError):
+        return internal, boundary, {}
+
+
 def build_solved_mfa(
     *,
     solved_snapshot: dict[str, Any],
@@ -163,6 +348,19 @@ def build_solved_mfa(
         for item in solved_snapshot.get("boundary_flows") or []
         if isinstance(item, dict)
     ]
+    def edge_pair(edge):
+        return (
+            _text(edge.get("fromNode") or edge.get("from_node")) + "::" + _handle_port(edge.get("sourcePortId") or edge.get("source_port_id") or edge.get("sourceHandle")),
+            _text(edge.get("toNode") or edge.get("to_node")) + "::" + _handle_port(edge.get("targetPortId") or edge.get("target_port_id") or edge.get("targetHandle")),
+        )
+
+    edge_pairs = [
+        edge_pair(edge)
+        for edge in (revision_graph.get("exchanges") or [])
+        if isinstance(edge, dict)
+    ]
+
+    internal_items, boundary_items, physical_scales = _physical_cycle(solved_snapshot, revision_graph, edge_pairs, internal_items, boundary_items)
     internal_by_exchange = {
         _text(item.get("exchange_id")): item
         for item in internal_items
@@ -407,6 +605,10 @@ def build_solved_mfa(
             continue
         source_amount = _amount(source_item, context=source_exchange_id)
         target_amount = _amount(target_item, context=target_exchange_id)
+        external = _split_reference_output(solved_snapshot, source_item, target_item, edge_pairs, tolerance)
+        if external is not None and not any(item.get("exchange_id") == external["exchange_id"] for item in boundary_items):
+            boundary_items.append(external)
+            source_amount -= external["amount"]
         delta = source_amount - target_amount
         if abs(delta) > tolerance:
             issues.append(
@@ -688,6 +890,7 @@ def build_solved_mfa(
             "process_balances": process_balance_checks,
             "issues": issues,
             "provenance": {
+                **({"physical_cycle_scales": physical_scales} if physical_scales else {}),
                 "solved_snapshot_content_sha256": solved_snapshot.get("content_sha256"),
                 "provider_receipt": solved_snapshot.get("provider_receipt") or {},
                 "source_fields": [
